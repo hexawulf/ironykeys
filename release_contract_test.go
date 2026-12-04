@@ -37,13 +37,17 @@ func TestReleaseContract(t *testing.T) {
 	must("publish job", r, `(?m)^  publish:`)
 	must("publish needs gate", r, `needs:\s*gate`)
 	must("top-level permissions read-only", r, `(?m)^permissions:\n  contents: read$`)
-	pub := r[strings.Index(r, "  publish:"):]
+	pubIdx := strings.Index(r, "  publish:")
+	if pubIdx < 0 {
+		t.Fatal("no publish job in release.yml")
+	}
+	pub := r[pubIdx:]
 	for _, p := range []string{"contents: write", "id-token: write", "attestations: write"} {
 		if !strings.Contains(pub, p) {
 			t.Errorf("publish job lacks %q", p)
 		}
 	}
-	gate := r[:strings.Index(r, "  publish:")]
+	gate := r[:pubIdx]
 	if strings.Contains(gate, "id-token: write") || strings.Contains(gate, "attestations: write") {
 		t.Error("gate job must not get id-token/attestations write")
 	}
