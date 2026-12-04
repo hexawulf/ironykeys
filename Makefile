@@ -1,9 +1,13 @@
 # IronyKeys build helpers. Recipe lines start with a tab.
-VERSION ?= 0.2.0
+# Single source of truth for the version: cmd/ironykeys/main.go (var version).
+VERSION ?= $(shell sed -n 's/^var version = "\([^"]*\)"/\1/p' cmd/ironykeys/main.go)
 LDFLAGS := -s -w -X main.version=$(VERSION)
 PREFIX  ?= /usr/local
 
-.PHONY: build test interop install dist clean
+.PHONY: build test interop install dist clean print-version
+
+print-version:
+	@echo $(VERSION)
 
 build:
 	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o ironykeys ./cmd/ironykeys
