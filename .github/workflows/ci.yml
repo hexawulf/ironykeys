@@ -53,6 +53,12 @@ jobs:
           go vet ./...
           go vet -tags interop ./...
           go test -race -count=1 -v ./...
+      - name: Fuzz the header parser (30s budget)
+        run: go test -run '^$' -fuzz 'FuzzHeaderDecrypt' -fuzztime 30s ./internal/header
+      - name: Black-box E2E against the freshly built binary
+        run: |
+          go build -o /tmp/ironykeys-e2e ./cmd/ironykeys
+          IRONYKEYS_BIN=/tmp/ironykeys-e2e go test -count=1 -run 'TestE2E' -v ./cmd/ironykeys
       - name: Cross-compile arm64 and amd64
         run: make dist
 
@@ -69,3 +75,19 @@ jobs:
           go-version-file: go.mod
       - name: govulncheck must find zero vulnerabilities in shipped code
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+
+  interop-ci:
+    name: Interop (cryptsetup-only subset, root)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Build the interop test binary
+        run: go test -c -tags interop -o interop.test ./internal/interop
+      - name: Run the cryptsetup-only interop tests with sudo
+        run: sudo ./interop.test -test.v -test.run 'TestCryptsetupOnly'
