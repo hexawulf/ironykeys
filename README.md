@@ -76,7 +76,7 @@ Hidden volumes, keyfiles, cipher cascades, other ciphers or hashes, system encry
 
 ## 📌 Status
 
-Version `0.2.0`. All commands below are implemented and tested on `arm64` (Raspberry Pi 5, Ubuntu 26.04) and `amd64` against VeraCrypt 1.26.31 and `cryptsetup` 2.8.4. The full design and byte layout are in [SPEC.md](SPEC.md).
+Version `0.3.0`. All commands below are implemented and tested on `arm64` (Raspberry Pi 5, Ubuntu 26.04) and `amd64` against VeraCrypt 1.26.31 and `cryptsetup` 2.8.4. The full design and byte layout are in [SPEC.md](SPEC.md).
 
 ---
 
@@ -567,4 +567,4 @@ MIT, see [LICENSE](LICENSE).
 
 IronyKeys is an independent project. It is not affiliated with or endorsed by VeraCrypt or IDRIX, and contains no VeraCrypt or TrueCrypt code. It is also unrelated to the IronKey line of encrypted USB drives.
 
-IronyKeys `0.2.0` · Erling Wulf Weinreich (0xWulf) · dev@0xwulf.dev · [releases](https://github.com/hexawulf/ironykeys/releases)
+IronyKeys `0.3.0` · Erling Wulf Weinreich (0xWulf) · dev@0xwulf.dev · [releases](https://github.com/hexawulf/ironykeys/releases)

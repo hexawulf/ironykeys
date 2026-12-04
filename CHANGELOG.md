@@ -7,7 +7,7 @@ follows [Semantic Versioning](https://semver.org/).
 The release workflow parses the `## [X.Y.Z] - <date>` section of the tagged
 version as the GitHub release notes.
 
-## [Unreleased]
+## [0.3.0] - 2026-12-04
 
 ### Added
 - Black-box E2E suite (`cmd/ironykeys/e2e_test.go`) that runs the compiled
