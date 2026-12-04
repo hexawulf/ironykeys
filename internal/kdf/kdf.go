@@ -5,6 +5,7 @@ import (
 	"crypto/pbkdf2"
 	"crypto/sha512"
 	"errors"
+	"fmt"
 )
 
 const (
@@ -14,6 +15,9 @@ const (
 	KeySize = 64
 	// MaxPasswordLen is the longest password VeraCrypt accepts, in bytes.
 	MaxPasswordLen = 128
+	// MaxPIM is the largest PIM VeraCrypt accepts for a non-system volume.
+	// The cap also keeps 15000 + pim*1000 inside int64 (no overflow).
+	MaxPIM = 2048484
 
 	defaultIterations = 500000
 )
@@ -26,6 +30,9 @@ func Iterations(pim int) (int, error) {
 	}
 	if pim == 0 {
 		return defaultIterations, nil
+	}
+	if pim > MaxPIM {
+		return 0, fmt.Errorf("PIM must not exceed %d (VeraCrypt's maximum)", MaxPIM)
 	}
 	return 15000 + pim*1000, nil
 }

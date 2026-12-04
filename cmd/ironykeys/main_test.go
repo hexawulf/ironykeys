@@ -54,6 +54,37 @@ func TestCheckPasswordFD(t *testing.T) {
 	}
 }
 
+func TestOpenCreated(t *testing.T) {
+	dir := t.TempDir()
+	good := filepath.Join(dir, "good.vc")
+	if err := os.WriteFile(good, make([]byte, 4<<20), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f, err := openCreated(good, 4<<20)
+	if err != nil {
+		t.Fatalf("regular file of the right size rejected: %v", err)
+	}
+	_ = f.Close()
+	if _, err := openCreated(good, 8<<20); err == nil {
+		t.Error("wrong size accepted")
+	}
+	// A symlink swapped in a writable directory must be refused (IK-02).
+	target := filepath.Join(dir, "target")
+	if err := os.WriteFile(target, make([]byte, 4<<20), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "link.vc")
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := openCreated(link, 4<<20); err == nil {
+		t.Error("symlink accepted as the created vault")
+	}
+	if _, err := openCreated(filepath.Join(dir, "missing.vc"), 4<<20); err == nil {
+		t.Error("missing file accepted")
+	}
+}
+
 func TestParseSize(t *testing.T) {
 	good := map[string]int64{"4096K": 4 << 20, "256M": 256 << 20, "1G": 1 << 30, "8388608": 8 << 20, "16m": 16 << 20}
 	for in, want := range good {
