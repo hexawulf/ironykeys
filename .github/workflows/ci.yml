@@ -90,4 +90,10 @@ jobs:
       - name: Build the interop test binary
         run: go test -c -tags interop -o interop.test ./internal/interop
       - name: Run the cryptsetup-only interop tests with sudo
-        run: sudo ./interop.test -test.v -test.run 'TestCryptsetupOnly'
+        # The test skips itself on hosts without loop devices or cryptsetup;
+        # in CI a skip must fail the job, not pass it.
+        run: |
+          set -o pipefail
+          sudo ./interop.test -test.v -test.run 'TestCryptsetupOnly' | tee interop.out
+          if grep -q -- '--- SKIP' interop.out; then echo "interop test skipped"; exit 1; fi
+          grep -q -- '--- PASS: TestCryptsetupOnly' interop.out

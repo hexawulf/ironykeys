@@ -94,7 +94,12 @@ func TestReleaseContract(t *testing.T) {
 	must("attest-build-provenance SHA-pinned", pub, `actions/attest-build-provenance@[0-9a-f]{40}`)
 	must("release notes from CHANGELOG", pub, `CHANGELOG\.md`)
 	must("gh release create", pub, `(?s)gh release create .*--verify-tag`)
-	must("title style", pub, `IronyKeys \$\{?GITHUB_REF_NAME#v\}?`)
+	// Release titles keep the tag's "v" ("IronyKeys v0.2.0"), like every earlier release.
+	must("title style", pub, `--title "IronyKeys \$\{GITHUB_REF_NAME\}"`)
+	must("attest-build-provenance v4", pub, `actions/attest-build-provenance@[0-9a-f]{40} # v4\.`)
+
+	// The CI interop job must fail, not pass, when the root test skips itself.
+	must("interop-ci rejects skips", c, `--- SKIP`)
 
 	// ci.yml also runs the pinned vulnerability scan, same version as the release.
 	must("govulncheck job in ci.yml", c, `(?m)^  vuln:`)
