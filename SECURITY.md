@@ -24,4 +24,4 @@ The latest published audit is [docs/security/SECURITY_AUDIT_2026-12-04.md](docs/
 
 ## Security Model & Known Limits
 
-See [README.md — Security model and limits](README.md#%EF%B8%8F-security-model-and-limits) and [SPEC.md](SPEC.md) for the documented threat model, cryptographic profile (`AES-256-XTS`, `PBKDF2-HMAC-SHA512`), and non-goals (e.g., XTS provides confidentiality without integrity/tamper detection).
+See [the guide — Security model and limits](docs/GUIDE.md#%EF%B8%8F-security-model-and-limits) and [SPEC.md](SPEC.md) for the documented threat model, cryptographic profile (`AES-256-XTS`, `PBKDF2-HMAC-SHA512`), and non-goals (e.g., XTS provides confidentiality without integrity/tamper detection).

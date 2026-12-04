@@ -224,7 +224,7 @@ may talk to the loop and device-mapper ioctls directly and drop both tools.
 
 Key hygiene is best effort: key buffers are zeroed after use and the process
 locks its memory (`mlockall`) where permitted. Go cannot guarantee that no
-copy survives in memory; this is stated in the README rather than hidden.
+copy survives in memory; this is stated in the guide (docs/GUIDE.md) rather than hidden.
 
 ## 6. Docker (deferred)
 

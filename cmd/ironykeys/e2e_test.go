@@ -15,7 +15,7 @@ import (
 //
 //	IRONYKEYS_BIN=./dist/ironykeys-linux-arm64 go test -run TestE2E -v ./cmd/ironykeys
 //
-// The CLI contract is frozen: command names, flags, exit codes (README "Exit
+// The CLI contract is frozen: command names, flags, exit codes (docs/GUIDE.md "Exit
 // codes"), the first line of `ironykeys version` and `status --quiet` exiting
 // 4 when a vault is open (a backup cron depends on it).
 

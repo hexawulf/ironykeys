@@ -41,6 +41,11 @@ version as the GitHub release notes.
 ### Changed
 - The Makefile derives `VERSION` from `cmd/ironykeys/main.go` (single
   source of truth) and gained a `print-version` target.
+- The README is now a short landing page; the full reference (commands,
+  passwords under `sudo`, exit codes, backups, security model,
+  troubleshooting, testing) moved to `docs/GUIDE.md`.
+- Release titles keep the tag's `v` ("IronyKeys v0.3.0"), and releases are
+  attested with `actions/attest-build-provenance` v4.2.2.
 
 ## [0.2.0] - 2026-11-17
 
