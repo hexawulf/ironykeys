@@ -1,6 +1,9 @@
 package kdf
 
-import "testing"
+import (
+	"math"
+	"testing"
+)
 
 func TestIterations(t *testing.T) {
 	cases := []struct {
@@ -11,6 +14,10 @@ func TestIterations(t *testing.T) {
 		{1, 16000, true},
 		{485, 500000, true},
 		{1000, 1015000, true},
+		{2048484, 15000 + 2048484*1000, true},
+		{2048485, 0, false},
+		{1 << 40, 0, false},
+		{math.MaxInt, 0, false},
 		{-1, 0, false},
 	}
 	for _, c := range cases {

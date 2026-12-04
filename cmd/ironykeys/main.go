@@ -22,7 +22,7 @@ import (
 	"github.com/hexawulf/ironykeys/internal/volume"
 )
 
-var version = "0.2.0"
+var version = "0.3.0"
 
 // Exit codes, SPEC.md section 4.2.
 const (
@@ -89,6 +89,7 @@ func run(args []string, out, errw io.Writer) int {
 		return exitOK
 	case "help", "-h", "--help":
 		fmt.Fprint(out, usage)
+		fmt.Fprintf(out, "IronyKeys %s · Erling Wulf Weinreich (0xWulf) · dev@0xwulf.dev · release notes: github.com/hexawulf/ironykeys/releases\n", version)
 		return exitOK
 	case "open":
 		return cmdOpen(args[1:], out, errw)
@@ -232,9 +233,18 @@ func cmdCreate(args []string, out, errw io.Writer) int {
 	defer r.Wipe()
 	if os.Geteuid() == 0 {
 		// Under sudo the file was created by root; hand it to the user.
+		// Chown the re-opened file, never the path: in a writable directory
+		// the path could have been swapped for a symlink since Create.
 		own, err := session.InvokingUser()
+		cf, cerr := openCreated(pos[0], l.Size)
+		if err == nil && cerr != nil {
+			err = cerr
+		}
 		if err == nil {
-			err = os.Chown(pos[0], own.UID, own.GID)
+			err = cf.Chown(own.UID, own.GID)
+		}
+		if cf != nil {
+			_ = cf.Close()
 		}
 		if err == nil && *fsType != "none" {
 			err = session.Format(pos[0], r.Primary.Header, r.Layout, *fsType, own)
@@ -253,6 +263,22 @@ func cmdCreate(args []string, out, errw io.Writer) int {
 		fmt.Fprintf(out, "Formatted as %s.\n", *fsType)
 	}
 	return exitOK
+}
+
+// openCreated re-opens a vault file this run just created, refusing symlinks
+// and anything that is not a regular file of the expected size, so a path
+// swapped in a user-writable directory cannot redirect the chown in create.
+func openCreated(path string, size int64) (*os.File, error) {
+	f, err := os.OpenFile(path, os.O_RDWR|syscall.O_NOFOLLOW, 0)
+	if err != nil {
+		return nil, err
+	}
+	fi, err := f.Stat()
+	if err != nil || !fi.Mode().IsRegular() || fi.Size() != size {
+		_ = f.Close()
+		return nil, fmt.Errorf("%s is not the vault file this run created", path)
+	}
+	return f, nil
 }
 
 // checkVault validates pim, checks that vault is a regular file of valid size,
