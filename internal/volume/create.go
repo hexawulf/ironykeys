@@ -37,6 +37,16 @@ func CheckCreate(path string, size int64) (Layout, error) {
 	return l, nil
 }
 
+// checkCreds rejects an unusable password or PIM before anything is derived
+// or written.
+func checkCreds(password []byte, pim int) error {
+	if _, err := kdf.HeaderKey(password, make([]byte, kdf.SaltSize), 1); err != nil {
+		return err
+	}
+	_, err := kdf.Iterations(pim)
+	return err
+}
+
 // Create writes a new vault of exactly size bytes at path. The whole file is
 // filled with random bytes first and the two headers are written last, so an
 // interrupted run leaves a file that does not verify. The data area holds no
@@ -47,10 +57,7 @@ func Create(path string, size int64, password []byte, pim int) (err error) {
 		return err
 	}
 	// Derive nothing and create nothing if the password or PIM is unusable.
-	if _, err := kdf.HeaderKey(password, make([]byte, kdf.SaltSize), 1); err != nil {
-		return err
-	}
-	if _, err := kdf.Iterations(pim); err != nil {
+	if err := checkCreds(password, pim); err != nil {
 		return err
 	}
 
@@ -136,10 +143,7 @@ func RepairHeader(path string, off int64, h *header.Header, password []byte, pim
 }
 
 func updateHeaders(path string, h *header.Header, password []byte, pim int, offsets []int64) error {
-	if _, err := kdf.HeaderKey(password, make([]byte, kdf.SaltSize), 1); err != nil {
-		return err
-	}
-	if _, err := kdf.Iterations(pim); err != nil {
+	if err := checkCreds(password, pim); err != nil {
 		return err
 	}
 	f, l, err := openVault(path, os.O_RDWR)
