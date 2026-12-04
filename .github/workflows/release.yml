@@ -1,0 +1,125 @@
+name: Release
+
+# Tag-driven release for v* tags. The gate job runs every check (lint, tests,
+# vulnerability scan, version match, reproducible build, E2E) BEFORE anything
+# is published; only the publish job gets write permissions. Never create a
+# release by hand: push a signed v* tag and let this workflow do the rest.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  gate:
+    name: Gate (lint, tests, vulns, version, reproducible dist, E2E)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Check gofmt
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "Files not formatted with gofmt:"
+            echo "$unformatted"
+            exit 1
+          fi
+      - name: Run golangci-lint
+        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        with:
+          version: v2.15.0
+      - name: Vet and race-enabled tests
+        run: |
+          go vet ./...
+          go vet -tags interop ./...
+          go test -race -count=1 ./...
+      - name: Vulnerability scan (must find nothing)
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+      - name: Check the tag matches the version in the source and the Makefile
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME#v}"
+          ver="$(sed -n 's/^var version = "\([^"]*\)"/\1/p' cmd/ironykeys/main.go)"
+          makever="$(make -s print-version)"
+          [ "$tag" = "$ver" ] || { echo "tag ${GITHUB_REF_NAME} != cmd/ironykeys version $ver"; exit 1; }
+          [ "$tag" = "$makever" ] || { echo "tag ${GITHUB_REF_NAME} != Makefile VERSION $makever"; exit 1; }
+      - name: Build dist (CGO_ENABLED=0, -trimpath)
+        run: make dist
+      - name: The built binary reports the tag version
+        run: |
+          out="$(dist/ironykeys-linux-amd64 version | head -n 1)"
+          [ "$out" = "ironykeys ${GITHUB_REF_NAME#v}" ] || { echo "binary says '$out'"; exit 1; }
+      - name: Reproducible build — build twice, compare sha256
+        run: |
+          sha256sum dist/ironykeys-linux-* > /tmp/sums1
+          rm -rf dist
+          make dist
+          sha256sum dist/ironykeys-linux-* > /tmp/sums2
+          diff /tmp/sums1 /tmp/sums2
+      - name: E2E suite against the built linux/amd64 binary
+        run: IRONYKEYS_BIN="$PWD/dist/ironykeys-linux-amd64" go test -count=1 -run 'TestE2E' -v ./cmd/ironykeys
+
+  publish:
+    name: Publish (SBOM, SHA256SUMS, attestation, GitHub release)
+    needs: gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Rebuild dist (same inputs as the gate)
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME#v}"
+          ver="$(sed -n 's/^var version = "\([^"]*\)"/\1/p' cmd/ironykeys/main.go)"
+          [ "$tag" = "$ver" ] || { echo "tag ${GITHUB_REF_NAME} != version $ver"; exit 1; }
+          make dist
+      - name: Generate one CycloneDX SBOM per binary
+        run: |
+          mkdir -p release
+          go run github.com/anchore/syft/cmd/syft@v1.57.2 dist/ironykeys-linux-amd64 -o "cyclonedx-json=release/ironykeys-linux-amd64-sbom.cdx.json"
+          go run github.com/anchore/syft/cmd/syft@v1.57.2 dist/ironykeys-linux-arm64 -o "cyclonedx-json=release/ironykeys-linux-arm64-sbom.cdx.json"
+      - name: SHA256SUMS over binaries and SBOMs
+        run: |
+          cp dist/ironykeys-linux-amd64 dist/ironykeys-linux-arm64 release/
+          cd release
+          sha256sum ironykeys-linux-amd64 ironykeys-linux-arm64 ironykeys-linux-amd64-sbom.cdx.json ironykeys-linux-arm64-sbom.cdx.json > SHA256SUMS
+      - name: Attest binaries and SBOMs (build provenance)
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2.4.0
+        with:
+          subject-path: release/ironykeys-linux-*
+      - name: Release notes = the matching CHANGELOG section
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          awk -v heading="## [$version]" '
+            index($0, heading) == 1 { found = 1; next }
+            found && /^## / { exit }
+            found { print }
+          ' CHANGELOG.md > release/release-notes.md
+          test -s release/release-notes.md
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" release/ironykeys-linux-* release/SHA256SUMS \
+            --verify-tag --title "IronyKeys ${GITHUB_REF_NAME#v}" --notes-file release/release-notes.md
