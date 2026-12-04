@@ -61,6 +61,8 @@ jobs:
           IRONYKEYS_BIN=/tmp/ironykeys-e2e go test -count=1 -run 'TestE2E' -v ./cmd/ironykeys
       - name: Cross-compile arm64 and amd64
         run: make dist
+      - name: SBOM dry run (same tool and version as the release)
+        run: go run github.com/anchore/syft/cmd/syft@v1.57.2 dist/ironykeys-linux-amd64 -o cyclonedx-json=/tmp/sbom.cdx.json
 
   vuln:
     name: Vulnerability Scan (govulncheck, pinned)
