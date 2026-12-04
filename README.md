@@ -105,4 +105,4 @@ No independent human has audited this code. Keep a second copy of anything you c
 
 MIT licence. IronyKeys is independent: it is not affiliated with VeraCrypt, IDRIX or IronKey, and it contains no VeraCrypt or TrueCrypt code.
 
-**IronyKeys `0.3.0`** · Erling Wulf Weinreich (0xWulf) · dev@0xwulf.dev · [releases](https://github.com/hexawulf/ironykeys/releases)
+**IronyKeys `0.3.1`** · Erling Wulf Weinreich (0xWulf) · dev@0xwulf.dev · [releases](https://github.com/hexawulf/ironykeys/releases)

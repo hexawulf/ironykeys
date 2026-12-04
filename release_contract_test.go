@@ -3,6 +3,7 @@ package ironykeys
 import (
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -108,5 +109,30 @@ func TestReleaseContract(t *testing.T) {
 	cv := regexp.MustCompile(`govulncheck@v([0-9.]+)`).FindStringSubmatch(c)
 	if v == nil || cv == nil || v[1] != cv[1] {
 		t.Errorf("govulncheck versions differ between release (%v) and ci (%v)", v, cv)
+	}
+
+	// The publish job's SBOM tool also runs in CI, with the same version, so a
+	// broken publish step fails a PR instead of burning a tag (v0.3.0 did).
+	sv := regexp.MustCompile(`anchore/syft/cmd/syft@v([0-9.]+)`).FindStringSubmatch(r)
+	csv := regexp.MustCompile(`anchore/syft/cmd/syft@v([0-9.]+)`).FindStringSubmatch(c)
+	if sv == nil || csv == nil || sv[1] != csv[1] {
+		t.Errorf("syft versions differ between release (%v) and ci (%v)", sv, csv)
+	}
+
+	// Releases are built with the go.mod Go version (setup-go go-version-file).
+	// It must carry the standard-library security fixes up to Go 1.26.8, which
+	// is also the minimum the pinned syft needs.
+	gomod, err := os.ReadFile("go.mod")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := regexp.MustCompile(`(?m)^go 1\.(\d+)\.(\d+)$`).FindStringSubmatch(string(gomod))
+	if m == nil {
+		t.Fatal("go.mod has no full go 1.x.y line")
+	}
+	minor, _ := strconv.Atoi(m[1])
+	patch, _ := strconv.Atoi(m[2])
+	if minor < 26 || (minor == 26 && patch < 8) {
+		t.Errorf("go.mod go 1.%d.%d: releases would build with an unpatched toolchain; need >= 1.26.8", minor, patch)
 	}
 }

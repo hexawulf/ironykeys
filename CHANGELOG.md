@@ -7,7 +7,28 @@ follows [Semantic Versioning](https://semver.org/).
 The release workflow parses the `## [X.Y.Z] - <date>` section of the tagged
 version as the GitHub release notes.
 
-## [0.3.0] - 2026-12-04
+## [0.3.1] - 2026-12-04
+
+The first published release of the 0.3 line. The `v0.3.0` tag exists but was
+never released: its publish job failed (see Fixed), and tags are never moved.
+Everything listed under 0.3.0 below ships in this release: a published
+security audit (0 Critical/High; PIM cap and `O_NOFOLLOW` chown fixes),
+tag-driven releases with SBOMs, `SHA256SUMS` and build attestations, a
+black-box E2E suite, header fuzzing, cryptsetup interop in CI, and a short
+README with the full reference in `docs/GUIDE.md`.
+
+### Fixed
+- Release: the publish job's SBOM tool (`syft` v1.57.2) needs Go 1.26.8 or
+  newer, but CI installed the `go.mod` version, 1.26.0, so `v0.3.0` stopped
+  before anything was published. CI now runs the same SBOM step on every
+  PR, and a contract test keeps the two versions equal.
+
+### Security
+- `go.mod` now requires Go 1.26.8, so CI and release binaries are built with
+  the standard-library security fixes released since Go 1.26.0. The contract
+  test fails if it drops below that.
+
+## [0.3.0] - 2026-12-04 (tagged, not released)
 
 ### Added
 - Black-box E2E suite (`cmd/ironykeys/e2e_test.go`) that runs the compiled

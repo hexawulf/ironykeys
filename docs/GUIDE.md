@@ -10,7 +10,7 @@ The full reference. The short version is the [README](../README.md); the format 
 - Root, through `sudo`, for `open`, `close` and for formatting in `create`. `verify`, `passwd`, `header-restore`, `info`, `status` and `create --fs none` need no root.
 - Standard system tools on the `PATH`: `losetup`, `dmsetup`, `blkid`, `mount`, `umount`, plus `mkfs.exfat` (package `exfatprogs`) or `mkfs.ext4` (package `e2fsprogs`) for the filesystem you choose.
 - Kernel exFAT support for exFAT vaults (in mainline since Linux 5.7).
-- Go 1.26 or newer to build.
+- Go 1.26.8 or newer to build.
 
 On Debian or Ubuntu:
 

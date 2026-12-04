@@ -22,7 +22,7 @@ import (
 	"github.com/hexawulf/ironykeys/internal/volume"
 )
 
-var version = "0.3.0"
+var version = "0.3.1"
 
 // Exit codes, SPEC.md section 4.2.
 const (
