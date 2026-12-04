@@ -89,6 +89,7 @@ func run(args []string, out, errw io.Writer) int {
 		return exitOK
 	case "help", "-h", "--help":
 		fmt.Fprint(out, usage)
+		fmt.Fprintf(out, "IronyKeys %s · Erling Wulf Weinreich (0xWulf) · dev@0xwulf.dev · release notes: github.com/hexawulf/ironykeys/releases\n", version)
 		return exitOK
 	case "open":
 		return cmdOpen(args[1:], out, errw)

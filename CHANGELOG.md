@@ -1,0 +1,65 @@
+# Changelog
+
+All notable changes to IronyKeys are documented here. The format is
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and IronyKeys
+follows [Semantic Versioning](https://semver.org/).
+
+The release workflow parses the `## [X.Y.Z] - <date>` section of the tagged
+version as the GitHub release notes.
+
+## [Unreleased]
+
+### Added
+- Black-box E2E suite (`cmd/ironykeys/e2e_test.go`) that runs the compiled
+  binary rootless — `IRONYKEYS_BIN=<release asset>` runs the same suite
+  against a released binary. Wired into CI.
+- Cryptsetup-only interop tests in CI (`interop-ci` job, `TestCryptsetupOnly`).
+- Native Go fuzzing of header parse/decrypt (`FuzzHeaderDecrypt`) with a
+  short `-fuzztime` run in CI.
+- `release.yml`: tag-driven releases with a gate job (lint, vet, race tests,
+  pinned `govulncheck` = 0, tag == version, reproducible `make dist`, E2E)
+  before a publish job (CycloneDX SBOM per binary, `SHA256SUMS`,
+  build-provenance attestation, `gh release create --verify-tag`).
+- `govulncheck` (pinned v1.10.0) as a CI job and as a release gate.
+- A stdlib-only contract test (`release_contract_test.go`, run by plain
+  `go test ./...`) that pins the release workflow's security properties.
+- Security audit `docs/security/SECURITY_AUDIT_2026-12-04.md` (six layers,
+  no open Critical/High).
+- Attribution footer in `ironykeys help`; "Try it in 60 seconds (no root)"
+  and release-verification sections in the README.
+
+### Security
+- PIM is now capped at VeraCrypt's maximum (2,048,484), removing an
+  unbounded PBKDF2 CPU DoS and an int64 overflow that silently derived a
+  wrong iteration count.
+- `create` now re-opens the created vault with `O_NOFOLLOW` and chowns the
+  open file descriptor, so a symlink swapped into a writable directory
+  cannot redirect the chown.
+- `SECURITY.md` contact changed to `dev@0xwulf.dev` with private
+  vulnerability reporting.
+
+### Changed
+- The Makefile derives `VERSION` from `cmd/ironykeys/main.go` (single
+  source of truth) and gained a `print-version` target.
+
+## [0.2.0] - 2026-11-17
+
+### Added
+- `passwd`: change the vault password (and optionally the PIM) in place by
+  re-encrypting both headers with fresh random salts; no root needed,
+  refuses to run while the vault is open, `--dry-run` supported.
+- `header-restore`: repair a damaged primary or backup header from the
+  intact one, in place, with a fresh salt; verifies both headers afterwards.
+- Verification speed, memory locking (`mlockall`) and session hardening.
+
+## [0.1.0] - 2026-11-17
+
+### Added
+- `create` (fixed-size vault file in the VeraCrypt format, exFAT/ext4/none),
+  `open`, `close`, `status` (with `--quiet` exit-code contract for backup
+  scripts), `verify`, `info`, `version`.
+- VeraCrypt-compatible known-answer fixture `testdata/ref-aes-sha512.vc` and
+  root-only interop tests against VeraCrypt and `cryptsetup`.
+- CI (gofmt, golangci-lint, vet, race tests, cross-compile), Dependabot and
+  `SECURITY.md`; hand-made releases `v0.1.0`/`v0.2.0` with
+  `ironykeys-linux-{amd64,arm64}` + `SHA256SUMS`.
