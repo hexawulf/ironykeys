@@ -31,11 +31,13 @@ Closed keys (/home/you/vaults/keys.vc).
 - [⚙️ Requirements](#️-requirements)
 - [🛠️ Build and install](#️-build-and-install)
 - [🚀 Quick start](#-quick-start)
+- [🧪 Try it in 60 seconds (no root)](#-try-it-in-60-seconds-no-root)
 - [📖 Command reference](#-command-reference)
 - [🔑 Passwords, sudo and scripts](#-passwords-sudo-and-scripts)
 - [🔢 Exit codes](#-exit-codes)
 - [🛟 Opening a vault without IronyKeys](#-opening-a-vault-without-ironykeys)
 - [☁️ Backups and restore](#️-backups-and-restore)
+- [📦 Releases and verification](#-releases-and-verification)
 - [🛡️ Security model and limits](#️-security-model-and-limits)
 - [🩺 Troubleshooting](#-troubleshooting)
 - [🧪 Testing](#-testing)
@@ -166,6 +168,32 @@ Closing unmounts the filesystem and removes the key from the kernel. Until you c
 ironykeys status                    # list open vaults
 ironykeys verify ~/vaults/keys.vc   # test the password against both headers without mounting
 ```
+
+---
+
+## 🧪 Try it in 60 seconds (no root)
+
+Download the latest release binary for your architecture, verify it, and create a small vault — no account, no root, nothing installed:
+
+```bash
+# 1. Download the release assets (pick your architecture)
+curl -LO https://github.com/hexawulf/ironykeys/releases/latest/download/ironykeys-linux-arm64
+curl -LO https://github.com/hexawulf/ironykeys/releases/latest/download/SHA256SUMS
+
+# 2. Check the checksum
+sha256sum -c SHA256SUMS --ignore-missing
+
+# 3. Verify the build provenance attestation (needs the gh CLI, logged in)
+gh attestation verify ironykeys-linux-arm64 --repo hexawulf/ironykeys
+
+# 4. Create an unformatted 4 MiB vault (no root needed with --fs none) and verify it
+chmod +x ironykeys-linux-arm64
+./ironykeys-linux-arm64 create /tmp/demo.vc --size 4M --fs none --password-fd 0 <<< "throwaway-demo-password"
+./ironykeys-linux-arm64 verify /tmp/demo.vc --password-fd 0 <<< "throwaway-demo-password"
+rm /tmp/demo.vc
+```
+
+`verify`, `info`, `status`, `passwd`, `header-restore` and `create --fs none` never need root; only `open`, `close` and formatting do.
 
 ---
 
@@ -411,6 +439,25 @@ sudo ironykeys close keys-512m
 
 ---
 
+## 📦 Releases and verification
+
+Releases are tag-driven (`vX.Y.Z`) and built by `.github/workflows/release.yml`: a gate job runs every check (gofmt, golangci-lint, `go vet`, `go test -race`, `govulncheck` with zero findings, tag == version, a reproducible `make dist`, and the black-box E2E suite against the built binary) **before** the publish job creates the release with:
+
+- `ironykeys-linux-amd64` and `ironykeys-linux-arm64` (static, `CGO_ENABLED=0`, `-trimpath`),
+- one CycloneDX SBOM per binary (`ironykeys-linux-<arch>-sbom.cdx.json`),
+- `SHA256SUMS` over the binaries and SBOMs,
+- a GitHub artifact attestation (build provenance) on every asset — verify with `gh attestation verify <asset> --repo hexawulf/ironykeys`.
+
+Release notes are the matching section of [CHANGELOG.md](CHANGELOG.md). To verify a download:
+
+```bash
+sha256sum -c SHA256SUMS --ignore-missing        # checksums
+gh attestation verify ironykeys-linux-arm64 --repo hexawulf/ironykeys   # provenance
+IRONYKEYS_BIN=./ironykeys-linux-arm64 go test -run TestE2E ./cmd/ironykeys   # E2E against the released binary
+```
+
+---
+
 ## 🛡️ Security model and limits
 
 ### What a vault protects against
@@ -480,6 +527,13 @@ make test       # unit tests
 make interop    # root-only tests against VeraCrypt and cryptsetup
 ```
 
+The black-box E2E suite runs the compiled binary rootless (it also runs in CI):
+
+```bash
+go test -run TestE2E -v ./cmd/ironykeys                                    # against a fresh build
+IRONYKEYS_BIN=./dist/ironykeys-linux-arm64 go test -run TestE2E ./cmd/ironykeys   # against a release binary
+```
+
 The unit tests include a known-answer test: `testdata/ref-aes-sha512.vc` is a `4 MiB` volume created by VeraCrypt 1.26.31 with the published throwaway password `ironykeys-test-vector`. IronyKeys must parse its headers and decrypt a known text pattern from its data area.
 
 The interop tests need the `veracrypt` command-line program and `cryptsetup`. They check, for `exFAT` and `ext4`, with and without a PIM:
@@ -512,3 +566,5 @@ SPEC.md               format, commands, test plan, milestones
 MIT, see [LICENSE](LICENSE).
 
 IronyKeys is an independent project. It is not affiliated with or endorsed by VeraCrypt or IDRIX, and contains no VeraCrypt or TrueCrypt code. It is also unrelated to the IronKey line of encrypted USB drives.
+
+IronyKeys `0.2.0` · Erling Wulf Weinreich (0xWulf) · dev@0xwulf.dev · [releases](https://github.com/hexawulf/ironykeys/releases)
