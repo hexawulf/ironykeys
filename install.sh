@@ -1,0 +1,307 @@
+#!/bin/sh
+# install.sh - install the ironykeys binary from a GitHub release.
+#
+# Author:        0xWulf (dev@0xwulf.dev)
+# Project:       https://github.com/hexawulf/ironykeys
+# Description:   Downloads the release binary for this CPU, verifies it against
+#                the release's SHA256SUMS (always) and its GitHub build
+#                attestation (opt-in), and installs it root-owned into
+#                /usr/local/bin. Downloads run as you; only the final copy
+#                uses sudo.
+# Date modified: 2026-12-07
+#
+# Usage:
+#   curl -fsSL https://raw.githubusercontent.com/hexawulf/ironykeys/main/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/hexawulf/ironykeys/main/install.sh | sh -s -- --dry-run
+#
+# Options:
+#   --version X.Y.Z   install this release instead of the latest   (env IRONYKEYS_VERSION)
+#   --dir DIR         install into DIR, default /usr/local/bin      (env IRONYKEYS_INSTALL_DIR)
+#   --dry-run         show what would happen; download and install nothing
+#   -h, --help        show this help
+#
+# Environment:
+#   IRONYKEYS_VERIFY_ATTESTATION=1   also require `gh attestation verify` to pass
+#   NO_COLOR=1                       plain output
+#
+# POSIX sh on purpose (dash, busybox ash, bash, zsh). Everything runs inside
+# main(), called on the last line, so a truncated download never executes.
+
+set -eu
+
+REPO="hexawulf/ironykeys"
+DEFAULT_BASE="https://github.com/${REPO}/releases"
+DEFAULT_DIR="/usr/local/bin"
+
+if [ -t 1 ] && [ -z "${NO_COLOR:-}" ] && [ "${TERM:-}" != "dumb" ]; then
+	C_OK="$(printf '\033[32m')"
+	C_WARN="$(printf '\033[33m')"
+	C_ERR="$(printf '\033[31m')"
+	C_DIM="$(printf '\033[2m')"
+	C_OFF="$(printf '\033[0m')"
+else
+	C_OK=""
+	C_WARN=""
+	C_ERR=""
+	C_DIM=""
+	C_OFF=""
+fi
+
+say() { printf '%s\n' "$*"; }
+info() { printf '%s==>%s %s\n' "$C_DIM" "$C_OFF" "$*"; }
+ok() { printf '%s✓%s %s\n' "$C_OK" "$C_OFF" "$*"; }
+warn() { printf '%swarning:%s %s\n' "$C_WARN" "$C_OFF" "$*" >&2; }
+die() {
+	printf '%serror:%s %s\n' "$C_ERR" "$C_OFF" "$*" >&2
+	exit 1
+}
+
+usage() {
+	cat <<EOF
+install.sh - install ironykeys from a GitHub release
+
+Usage: curl -fsSL https://raw.githubusercontent.com/${REPO}/main/install.sh | sh -s -- [options]
+
+Options:
+  --version X.Y.Z   install this release instead of the latest   (env IRONYKEYS_VERSION)
+  --dir DIR         install into DIR, default ${DEFAULT_DIR}      (env IRONYKEYS_INSTALL_DIR)
+  --dry-run         show what would happen; download and install nothing
+  -h, --help        show this help
+
+Environment:
+  IRONYKEYS_VERIFY_ATTESTATION=1   also require 'gh attestation verify' to pass
+  NO_COLOR=1                       plain output
+
+The binary is installed root-owned. If you are not root, the final copy
+runs through sudo; the download and the checks run as you.
+
+More: https://github.com/${REPO}#-install
+EOF
+}
+
+have() { command -v "$1" >/dev/null 2>&1; }
+
+# fetch URL DEST: download with curl, else wget. HTTPS only, unless a test or
+# mirror set IRONYKEYS_BASE_URL (then file:// is allowed too, for offline tests).
+fetch() {
+	if have curl; then
+		proto="=https"
+		[ -n "${IRONYKEYS_BASE_URL:-}" ] && proto="=https,file"
+		curl -fsSL --proto "$proto" --tlsv1.2 --retry 3 -o "$2" "$1"
+	elif have wget; then
+		case "$1" in
+		https://*) wget -q -O "$2" "$1" ;;
+		*) die "wget can only fetch https:// URLs; install curl for ${1%%:*}://" ;;
+		esac
+	else
+		die "need curl or wget"
+	fi
+}
+
+# latest_version: follow GitHub's /releases/latest redirect (no API token, no rate limit).
+latest_version() {
+	if have curl; then
+		url="$(curl -fsSLI --proto '=https' --tlsv1.2 -o /dev/null -w '%{url_effective}' "${DEFAULT_BASE}/latest")"
+	else
+		url="$(wget -q -S --spider "${DEFAULT_BASE}/latest" 2>&1 | sed -n 's/^ *[Ll]ocation: *//p' | tail -n 1 | tr -d '\r')"
+	fi
+	v="${url##*/tag/v}"
+	[ "$v" != "$url" ] || die "could not resolve the latest release from ${DEFAULT_BASE}/latest"
+	printf '%s' "$v"
+}
+
+sha256_of() {
+	if have sha256sum; then
+		sha256sum "$1" | awk '{print $1}'
+	elif have shasum; then
+		shasum -a 256 "$1" | awk '{print $1}'
+	elif have openssl; then
+		openssl dgst -sha256 "$1" | awk '{print $NF}'
+	else
+		die "need sha256sum, shasum or openssl to verify the download"
+	fi
+}
+
+# detect_arch: IronyKeys needs the Linux kernel's dm-crypt, so Linux only.
+detect_arch() {
+	os="$(uname -s)"
+	[ "$os" = Linux ] || die "IronyKeys runs on Linux only (it uses the kernel's dm-crypt); this is $os. To open a vault elsewhere, use VeraCrypt."
+	arch="$(uname -m)"
+	case "$arch" in
+	x86_64 | amd64) printf 'amd64' ;;
+	aarch64 | arm64) printf 'arm64' ;;
+	*) die "no release build for CPU $arch (amd64 and arm64 only); build from source: https://github.com/${REPO}/blob/main/docs/GUIDE.md" ;;
+	esac
+}
+
+# find_tool NAME: on the PATH or in an sbin directory (sudo's PATH has those,
+# a user's PATH may not).
+find_tool() {
+	have "$1" && return 0
+	for d in /usr/sbin /sbin /usr/local/sbin; do
+		[ -x "$d/$1" ] && return 0
+	done
+	return 1
+}
+
+check_runtime_tools() {
+	missing=""
+	for t in losetup dmsetup blkid mount umount; do
+		find_tool "$t" || missing="$missing $t"
+	done
+	if ! find_tool mkfs.exfat && ! find_tool mkfs.ext4; then
+		missing="$missing mkfs.exfat|mkfs.ext4"
+	fi
+	if [ -n "$missing" ]; then
+		warn "open/create need these tools, not found:${missing}"
+		warn "on Debian/Ubuntu: sudo apt install dmsetup exfatprogs e2fsprogs util-linux"
+	fi
+}
+
+main() {
+	version="${IRONYKEYS_VERSION:-}"
+	dir="${IRONYKEYS_INSTALL_DIR:-}"
+	dry_run=0
+	while [ $# -gt 0 ]; do
+		case "$1" in
+		--version)
+			[ $# -ge 2 ] || die "--version needs a value"
+			version="$2"
+			shift 2
+			;;
+		--version=*)
+			version="${1#*=}"
+			shift
+			;;
+		--dir)
+			[ $# -ge 2 ] || die "--dir needs a value"
+			dir="$2"
+			shift 2
+			;;
+		--dir=*)
+			dir="${1#*=}"
+			shift
+			;;
+		--dry-run)
+			dry_run=1
+			shift
+			;;
+		-h | --help)
+			usage
+			exit 0
+			;;
+		*) die "unknown option: $1 (try --help)" ;;
+		esac
+	done
+
+	arch="$(detect_arch)"
+	base="${IRONYKEYS_BASE_URL:-$DEFAULT_BASE/download}"
+
+	if [ -z "$version" ]; then
+		[ -z "${IRONYKEYS_BASE_URL:-}" ] || die "IRONYKEYS_BASE_URL needs --version"
+		info "Resolving the latest release"
+		version="$(latest_version)"
+	fi
+	version="${version#v}"
+	case "$version" in
+	*[!0-9.]* | .* | *. | *..* | "") die "invalid version: $version" ;;
+	esac
+	[ "$(printf '%s' "$version" | tr -cd '.' | wc -c | tr -d ' ')" = 2 ] || die "invalid version: $version (want X.Y.Z)"
+
+	[ -n "$dir" ] || dir="$DEFAULT_DIR"
+	case "$dir" in
+	/*) ;;
+	*) die "--dir must be an absolute path: $dir" ;;
+	esac
+	dir="${dir%/}"
+	[ -n "$dir" ] || die "--dir / is not allowed"
+
+	asset="ironykeys-linux-${arch}"
+	url="${base}/v${version}/${asset}"
+	sums_url="${base}/v${version}/SHA256SUMS"
+
+	# Root is needed only to write into the install directory.
+	parent="$dir"
+	while [ ! -d "$parent" ]; do parent="$(dirname "$parent")"; done
+	sudo=""
+	if [ "$(id -u)" != 0 ] && [ ! -w "$parent" ]; then
+		have sudo || die "${dir} needs root and sudo is not installed; run as root or pass --dir"
+		sudo="sudo"
+	fi
+
+	info "IronyKeys v${version} for linux-${arch}"
+	info "Binary:      ${url}"
+	info "Install to:  ${dir}/ironykeys${sudo:+ (via sudo)}"
+	if [ "$dry_run" = 1 ]; then
+		ok "Dry run: nothing downloaded or installed"
+		exit 0
+	fi
+
+	tmp="$(mktemp -d 2>/dev/null || mktemp -d -t ironykeys)"
+	trap 'rm -rf "$tmp"' EXIT INT TERM HUP
+
+	fetch "$url" "$tmp/$asset" || die "download failed: $url"
+	fetch "$sums_url" "$tmp/SHA256SUMS" || die "download failed: $sums_url"
+
+	want="$(awk -v f="$asset" '$2 == f || $2 == "*" f {print $1}' "$tmp/SHA256SUMS")"
+	[ -n "$want" ] || die "${asset} is not listed in SHA256SUMS"
+	got="$(sha256_of "$tmp/$asset")"
+	[ "$got" = "$want" ] || die "checksum mismatch for ${asset} (got ${got}, want ${want})"
+	ok "SHA-256 verified"
+
+	if [ "${IRONYKEYS_VERIFY_ATTESTATION:-0}" = 1 ]; then
+		have gh || die "IRONYKEYS_VERIFY_ATTESTATION=1 needs the GitHub CLI (gh)"
+		gh attestation verify "$tmp/$asset" --repo "$REPO" >/dev/null ||
+			die "GitHub build attestation did not verify"
+		ok "Build attestation verified"
+	fi
+
+	chmod 0755 "$tmp/$asset"
+	reported="$("$tmp/$asset" version 2>/dev/null | head -n 1 || true)"
+	[ "$reported" = "ironykeys ${version}" ] ||
+		die "the downloaded binary reports '${reported}', expected 'ironykeys ${version}'"
+
+	old=""
+	if [ -x "$dir/ironykeys" ]; then
+		old="$("$dir/ironykeys" version 2>/dev/null | head -n 1 | awk '{print $2}' || true)"
+	fi
+
+	[ -z "$sudo" ] || info "Installing into ${dir} needs root: running sudo"
+	$sudo mkdir -p "$dir" || die "cannot create ${dir}"
+	# Same-directory temp file + rename: a running ironykeys is never half-replaced.
+	$sudo install -m 0755 "$tmp/$asset" "$dir/.ironykeys.tmp.$$" || die "cannot write to ${dir}"
+	$sudo mv -f "$dir/.ironykeys.tmp.$$" "$dir/ironykeys" || {
+		$sudo rm -f "$dir/.ironykeys.tmp.$$"
+		die "cannot replace ${dir}/ironykeys"
+	}
+
+	if [ -n "$old" ] && [ "$old" != "$version" ]; then
+		ok "Upgraded ironykeys ${old} -> ${version}: ${dir}/ironykeys"
+	else
+		ok "Installed ironykeys ${version}: ${dir}/ironykeys"
+	fi
+
+	# A binary that root runs must not be replaceable by an unprivileged user.
+	if [ "$(id -u)" != 0 ] && [ -w "$dir" ]; then
+		warn "${dir} is writable by you, so any program running as you can replace a"
+		warn "binary that you later run with sudo. Prefer the default ${DEFAULT_DIR}."
+	fi
+	case ":${PATH:-}:" in
+	*":$dir:"*) ;;
+	*) warn "${dir} is not on your PATH. Add it, e.g.: export PATH=\"${dir}:\$PATH\"" ;;
+	esac
+	case "$dir" in
+	/usr/local/sbin | /usr/local/bin | /usr/sbin | /usr/bin | /sbin | /bin) ;;
+	*) warn "sudo's secure_path may not include ${dir}; run it as: sudo ${dir}/ironykeys" ;;
+	esac
+	check_runtime_tools
+
+	rm_prefix="sudo "
+	[ "$(id -u)" != 0 ] && [ -w "$dir" ] && rm_prefix=""
+	say ""
+	say "Try it:       ironykeys version"
+	say "Quick start:  https://github.com/${REPO}#-quick-start"
+	say "Uninstall:    ${rm_prefix}rm ${dir}/ironykeys"
+}
+
+main "$@"

@@ -4,6 +4,7 @@
 
 | Version | Supported          |
 | ------- | ------------------ |
+| 0.4.x   | :white_check_mark: |
 | 0.3.x   | :white_check_mark: |
 | 0.2.x   | :white_check_mark: |
 | < 0.2   | :x:                |
@@ -17,6 +18,8 @@ Instead, report vulnerabilities privately via GitHub Security Advisories (**Secu
 - A description of the vulnerability and its impact
 - Reproduction steps or a minimal proof of concept
 - Affected IronyKeys version (`ironykeys version`), OS, and Go version
+
+Issues in the installer (`install.sh`) are in scope too: it verifies every download against the release's `SHA256SUMS` before anything is written, and can also require the GitHub build attestation (`IRONYKEYS_VERIFY_ATTESTATION=1`).
 
 You can expect an initial acknowledgement within 72 hours.
 

@@ -7,6 +7,34 @@ follows [Semantic Versioning](https://semver.org/).
 The release workflow parses the `## [X.Y.Z] - <date>` section of the tagged
 version as the GitHub release notes.
 
+## [0.4.0] - 2026-12-07
+
+A one-line install. No change to the vault format or to any command.
+
+### Added
+- `install.sh`: `curl -fsSL https://raw.githubusercontent.com/hexawulf/ironykeys/main/install.sh | sh`
+  installs the latest release. POSIX `sh` (dash, bash, zsh, BusyBox ash) with
+  `curl` or `wget`. It picks `amd64` or `arm64`, always checks the binary
+  against the release's `SHA256SUMS`, checks the GitHub build attestation with
+  `IRONYKEYS_VERIFY_ATTESTATION=1`, runs the binary once to confirm its
+  version, and installs it root-owned to `/usr/local/bin` through a temporary
+  file and a rename. It runs as you and uses `sudo` only for that last copy.
+  Options: `--version`, `--dir`, `--dry-run`. It warns about missing system
+  tools, a directory off the `PATH` or outside `sudo`'s `secure_path`, and a
+  directory that a non-root user can write to.
+- `TestInstallScript` runs the installer under every POSIX shell on the host
+  against an offline `file://` release mirror; `TestInstallScriptMatchesRelease`
+  keeps its asset names in step with the Makefile and the release workflow.
+- CI shellchecks `install.sh` and dry-runs it against the live latest release.
+- Release: a read-only `verify-install` job installs every published release
+  through `install.sh` (checksum and attestation) and checks the installed
+  version. The release contract test pins all of this.
+
+### Changed
+- README and guide rewritten around the one-line install. The guide has a new
+  Install chapter: what the script does step by step, options, manual
+  download, upgrade and uninstall.
+
 ## [0.3.1] - 2026-12-04
 
 The first published release of the 0.3 line. The `v0.3.0` tag exists but was

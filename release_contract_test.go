@@ -99,6 +99,23 @@ func TestReleaseContract(t *testing.T) {
 	must("title style", pub, `--title "IronyKeys \$\{GITHUB_REF_NAME\}"`)
 	must("attest-build-provenance v4", pub, `actions/attest-build-provenance@[0-9a-f]{40} # v4\.`)
 
+	// The curl | sh installer: shellchecked on every PR, dry-run against the
+	// live latest release, and every published release is installed through
+	// it (checksum + attestation) by a read-only job that runs after publish.
+	must("shellcheck install.sh in ci.yml", c, `shellcheck -s sh install\.sh`)
+	must("installer live dry run in ci.yml", c, `sh install\.sh --dry-run`)
+	viIdx := strings.Index(r, "  verify-install:")
+	if viIdx < 0 {
+		t.Fatal("no verify-install job in release.yml")
+	}
+	vi := r[viIdx:]
+	must("verify-install needs publish", vi, `needs:\s*publish`)
+	must("verify-install checks the attestation", vi, `IRONYKEYS_VERIFY_ATTESTATION: "1"`)
+	must("verify-install runs install.sh for the tag", vi, `sh install\.sh --version "\$\{GITHUB_REF_NAME\}"`)
+	if strings.Contains(vi, ": write") {
+		t.Error("verify-install job must stay read-only")
+	}
+
 	// The CI interop job must fail, not pass, when the root test skips itself.
 	must("interop-ci rejects skips", c, `--- SKIP`)
 

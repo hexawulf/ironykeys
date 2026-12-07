@@ -4,8 +4,8 @@
 [![Release](https://img.shields.io/github/v/release/hexawulf/ironykeys?color=0f766e)](https://github.com/hexawulf/ironykeys/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-0f766e)](LICENSE)
 
-**Your secrets in one fixed-size encrypted file.** A small Linux CLI that writes standard VeraCrypt
-volumes, so VeraCrypt and `cryptsetup` can always open your vault, with or without IronyKeys.
+**Your secrets in one fixed-size encrypted file.** IronyKeys is a small Linux CLI that writes standard
+VeraCrypt volumes. VeraCrypt and `cryptsetup` can always open your vault, with or without IronyKeys.
 
 > *Named for the irony of keeping your most private files (SSH keys, PGP keys, recovery codes) on someone else's cloud.*
 
@@ -20,6 +20,27 @@ $ sudo ironykeys close keys
 Closed keys (/home/you/vaults/keys.vc).
 ```
 
+## 📥 Install
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/hexawulf/ironykeys/main/install.sh | sh
+```
+
+The script downloads the latest release for your CPU (`amd64` or `arm64`), checks it against the
+release's `SHA256SUMS` and installs it to `/usr/local/bin/ironykeys`, owned by root. It runs as you and
+uses `sudo` only for the final copy. Run the same line again to upgrade.
+
+| Variant | Command |
+|---|---|
+| See the plan, change nothing | `curl -fsSL …/install.sh \| sh -s -- --dry-run` |
+| A specific version | `curl -fsSL …/install.sh \| sh -s -- --version 0.4.0` |
+| Also check the build attestation (needs `gh`) | `curl -fsSL …/install.sh \| IRONYKEYS_VERIFY_ATTESTATION=1 sh` |
+| Read it before you run it | `curl -fsSLO …/install.sh && less install.sh && sh install.sh` |
+
+`…` is `https://raw.githubusercontent.com/hexawulf/ironykeys/main`. You need Linux with `dm-crypt` and loop
+devices, plus `mkfs.exfat` or `mkfs.ext4`; the installer warns if a tool is missing. Manual download, all
+options, upgrade and uninstall are in the [guide](docs/GUIDE.md#-install).
+
 ## ✨ Why
 
 - 📦 **One file, fixed size.** It never grows or shrinks and does not show how full it is. Back it up like any other file.
@@ -33,32 +54,6 @@ Closed keys (/home/you/vaults/keys.vc).
 | Key derivation | PBKDF2-HMAC-SHA512, 500,000 iterations (or a PIM) |
 | Filesystem inside | exFAT (default) or ext4 |
 | Not supported | hidden volumes, keyfiles, cascades, system encryption, TrueCrypt |
-
-## 🧪 Try it in 60 seconds (no root)
-
-```bash
-curl -LO https://github.com/hexawulf/ironykeys/releases/latest/download/ironykeys-linux-arm64   # or -amd64
-curl -LO https://github.com/hexawulf/ironykeys/releases/latest/download/SHA256SUMS
-sha256sum -c SHA256SUMS --ignore-missing
-gh attestation verify ironykeys-linux-arm64 --repo hexawulf/ironykeys
-
-chmod +x ironykeys-linux-arm64
-./ironykeys-linux-arm64 create /tmp/demo.vc --size 4M --fs none --password-fd 0 <<< "throwaway-demo-password"
-./ironykeys-linux-arm64 verify /tmp/demo.vc --password-fd 0 <<< "throwaway-demo-password"
-rm /tmp/demo.vc
-```
-
-## 📥 Install
-
-```bash
-sudo install -m 0755 ironykeys-linux-arm64 /usr/local/bin/ironykeys
-ironykeys version
-```
-
-Every release ships binaries for `arm64` and `amd64`, a CycloneDX SBOM for each, `SHA256SUMS` and a
-GitHub build attestation. Releases are built from signed tags, and only after the tests and a
-`govulncheck` scan pass. You need Linux with `dm-crypt` and loop devices, plus `mkfs.exfat` or
-`mkfs.ext4`. To build from source, see the [guide](docs/GUIDE.md#️-build-from-source).
 
 ## 🚀 Quick start
 
@@ -83,6 +78,20 @@ ironykeys verify ~/vaults/keys.vc             # check the password, never mounts
 | `header-restore` | repair a damaged header from the good copy | no |
 | `info` | what is knowable without the password | no |
 
+## 🧪 Try it without root
+
+An unformatted vault needs no root, so you can test the format before you install anything system-wide:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/hexawulf/ironykeys/main/install.sh | sh -s -- --dir "$HOME/.local/bin"
+ironykeys create /tmp/demo.vc --size 4M --fs none --password-fd 0 <<< "throwaway-demo-password"
+ironykeys verify /tmp/demo.vc --password-fd 0 <<< "throwaway-demo-password"
+rm /tmp/demo.vc
+```
+
+For daily use, keep the default `/usr/local/bin`: you run IronyKeys with `sudo`, and a directory you can
+write to lets any program running as you swap the binary that root runs.
+
 ## 🛟 Without IronyKeys
 
 ```bash
@@ -94,9 +103,13 @@ Or open it in the VeraCrypt app: **Select File → Mount**.
 
 ## 📚 More
 
-- [Guide](docs/GUIDE.md): every command and flag, passwords under `sudo`, exit codes, backups, security model, troubleshooting, testing
+- [Guide](docs/GUIDE.md): install options, every command and flag, passwords under `sudo`, exit codes, backups, security model, troubleshooting, testing
 - [SPEC.md](SPEC.md): byte layout and design
 - [Security audit](docs/security/SECURITY_AUDIT_2026-12-04.md) · [SECURITY.md](SECURITY.md) · [CHANGELOG](CHANGELOG.md)
+
+Every release ships static `amd64` and `arm64` binaries, a CycloneDX SBOM for each, `SHA256SUMS` and a
+GitHub build attestation. Releases are built from signed tags, only after the tests and a `govulncheck`
+scan pass. A final release job installs each published release through `install.sh`.
 
 XTS encryption keeps the contents secret but does not detect tampering, so keep a checksum next to every backup.
 No independent human has audited this code. Keep a second copy of anything you cannot afford to lose.
@@ -105,4 +118,4 @@ No independent human has audited this code. Keep a second copy of anything you c
 
 MIT licence. IronyKeys is independent: it is not affiliated with VeraCrypt, IDRIX or IronKey, and it contains no VeraCrypt or TrueCrypt code.
 
-**IronyKeys `0.3.1`** · Erling Wulf Weinreich (0xWulf) · dev@0xwulf.dev · [releases](https://github.com/hexawulf/ironykeys/releases)
+**IronyKeys `0.4.0`** · Erling Wulf Weinreich (0xWulf) · dev@0xwulf.dev · [releases](https://github.com/hexawulf/ironykeys/releases)
