@@ -6,21 +6,103 @@ The full reference. The short version is the [README](../README.md); the format 
 
 ## ⚙️ Requirements
 
-- Linux with `dm-crypt` and loop devices (any mainstream distribution kernel).
+- Linux on `amd64` or `arm64`, with `dm-crypt` and loop devices (any mainstream distribution kernel). Other CPUs: [build from source](#️-build-from-source).
 - Root, through `sudo`, for `open`, `close` and for formatting in `create`. `verify`, `passwd`, `header-restore`, `info`, `status` and `create --fs none` need no root.
-- Standard system tools on the `PATH`: `losetup`, `dmsetup`, `blkid`, `mount`, `umount`, plus `mkfs.exfat` (package `exfatprogs`) or `mkfs.ext4` (package `e2fsprogs`) for the filesystem you choose.
+- Standard system tools: `losetup`, `dmsetup`, `blkid`, `mount`, `umount`, plus `mkfs.exfat` (package `exfatprogs`) or `mkfs.ext4` (package `e2fsprogs`) for the filesystem you choose.
 - Kernel exFAT support for exFAT vaults (in mainline since Linux 5.7).
-- Go 1.26.8 or newer to build.
 
 On Debian or Ubuntu:
 
 ```bash
-sudo apt install golang-go dmsetup exfatprogs e2fsprogs util-linux
+sudo apt install dmsetup exfatprogs e2fsprogs util-linux
 ```
 
 ---
 
+## 📥 Install
+
+### One line
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/hexawulf/ironykeys/main/install.sh | sh
+```
+
+What [`install.sh`](../install.sh) does, in order:
+
+1. Picks the build for your CPU: `ironykeys-linux-amd64` or `ironykeys-linux-arm64`. It stops on any other OS or CPU.
+2. Finds the latest version through GitHub's `/releases/latest` redirect. No API token, no rate limit.
+3. Downloads the binary and the release's `SHA256SUMS` over HTTPS (`curl`, or `wget` if there is no `curl`).
+4. Stops unless the SHA-256 matches. With `IRONYKEYS_VERIFY_ATTESTATION=1` it also runs `gh attestation verify`.
+5. Runs the downloaded binary once and stops unless it reports the expected version.
+6. Copies it to `/usr/local/bin/ironykeys` with mode `755`, through a temporary file and a rename, so a running copy is never half-replaced. If you are not root, only this step uses `sudo`.
+7. Warns about missing system tools (`dmsetup`, `mkfs.exfat`, …) and about an install directory that is not on your `PATH`.
+
+Nothing is written before step 6, so a failed check leaves your system as it was. The whole script runs from a `main` call on its last line, so a download cut off half-way does nothing. It is POSIX `sh` and runs under `dash`, `bash`, `zsh` and BusyBox `ash`.
+
+### Options
+
+Pass options after `sh -s --`:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/hexawulf/ironykeys/main/install.sh | sh -s -- --version 0.4.0 --dry-run
+```
+
+| Option | Environment | Default | Does |
+|---|---|---|---|
+| `--version X.Y.Z` | `IRONYKEYS_VERSION` | latest release | install this version (a leading `v` is fine) |
+| `--dir DIR` | `IRONYKEYS_INSTALL_DIR` | `/usr/local/bin` | install into `DIR` (absolute path) |
+| `--dry-run` | | | print the version, URL and target, change nothing |
+| `-h`, `--help` | | | show the help |
+| | `IRONYKEYS_VERIFY_ATTESTATION=1` | off | also require the GitHub build attestation to verify (needs `gh`, logged in) |
+| | `NO_COLOR=1` | | plain output |
+
+Keep the default directory. You run IronyKeys with `sudo`, and `sudo` only finds programs in its `secure_path` (`/usr/local/bin` is in it on every mainstream distribution). A directory you can write to, such as `~/.local/bin`, also lets any program running as you replace the binary that root later runs. The installer warns in both cases.
+
+`curl … | sudo sh` also works. Then the whole script runs as root, including the download.
+
+### Read it first
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/hexawulf/ironykeys/main/install.sh
+less install.sh
+sh install.sh
+```
+
+### Manual download
+
+```bash
+arch=arm64     # or amd64
+curl -fLO https://github.com/hexawulf/ironykeys/releases/latest/download/ironykeys-linux-$arch
+curl -fLO https://github.com/hexawulf/ironykeys/releases/latest/download/SHA256SUMS
+sha256sum -c SHA256SUMS --ignore-missing
+gh attestation verify ironykeys-linux-$arch --repo hexawulf/ironykeys    # optional
+sudo install -m 0755 ironykeys-linux-$arch /usr/local/bin/ironykeys
+ironykeys version
+```
+
+### Upgrade
+
+Run the install line again. It prints `Upgraded ironykeys 0.3.1 -> 0.4.0`. Close open vaults first, to be safe. Your vault files need no change: the format stays the same.
+
+```bash
+ironykeys status                 # nothing listed = nothing open
+curl -fsSL https://raw.githubusercontent.com/hexawulf/ironykeys/main/install.sh | sh
+```
+
+### Uninstall
+
+```bash
+ironykeys status                 # close every vault first
+sudo rm /usr/local/bin/ironykeys
+```
+
+Your vault files stay where they are. VeraCrypt and `cryptsetup` still open them (see [🛟 Opening a vault without IronyKeys](#-opening-a-vault-without-ironykeys)).
+
+---
+
 ## 🛠️ Build from source
+
+You need Go 1.26.8 or newer (`sudo apt install golang-go` on a recent Debian or Ubuntu).
 
 ```bash
 git clone https://github.com/hexawulf/ironykeys.git
@@ -293,7 +375,9 @@ Releases are tag-driven (`vX.Y.Z`) and built by `.github/workflows/release.yml`:
 - `SHA256SUMS` over the binaries and SBOMs,
 - a GitHub artifact attestation (build provenance) on every asset — verify with `gh attestation verify <asset> --repo hexawulf/ironykeys`.
 
-Release notes are the matching section of [CHANGELOG.md](../CHANGELOG.md). To verify a download:
+After the publish job, a read-only `verify-install` job installs the new release on a clean runner through `install.sh`, with the checksum and the attestation check, and confirms the installed binary reports the tag. The CI workflow shellchecks `install.sh` on every pull request and dry-runs it against the live latest release.
+
+Release notes are the matching section of [CHANGELOG.md](../CHANGELOG.md). To verify a download by hand:
 
 ```bash
 sha256sum -c SHA256SUMS --ignore-missing        # checksums
@@ -379,6 +463,13 @@ go test -run TestE2E -v ./cmd/ironykeys                                    # aga
 IRONYKEYS_BIN=./dist/ironykeys-linux-arm64 go test -run TestE2E ./cmd/ironykeys   # against a release binary
 ```
 
+`TestInstallScript` (in `go test ./...`) runs `install.sh` under every POSIX shell on the host against a `file://` release mirror: install, upgrade, a wrong checksum, a binary that reports the wrong version, a missing release, a dry run and bad input. Nothing in it touches the network or the real `/usr/local/bin`.
+
+```bash
+go test -run TestInstallScript -v .
+shellcheck -s sh install.sh
+```
+
 The unit tests include a known-answer test: `testdata/ref-aes-sha512.vc` is a `4 MiB` volume created by VeraCrypt 1.26.31 with the published throwaway password `ironykeys-test-vector`. IronyKeys must parse its headers and decrypt a known text pattern from its data area.
 
 The interop tests need the `veracrypt` command-line program and `cryptsetup`. They check, for `exFAT` and `ext4`, with and without a PIM:
@@ -401,5 +492,6 @@ internal/session/     loop device, dm-crypt mapping, mkfs, mount, state
 internal/interop/     root-only tests against VeraCrypt and cryptsetup
 testdata/             reference volume made by VeraCrypt
 tools/                the Python script used to confirm the format
+install.sh            the curl | sh installer
 SPEC.md               format, commands, test plan, milestones
 ```
