@@ -284,7 +284,11 @@ main() {
 	# A binary that root runs must not be replaceable by an unprivileged user.
 	if [ "$(id -u)" != 0 ] && [ -w "$dir" ]; then
 		warn "${dir} is writable by you, so any program running as you can replace a"
-		warn "binary that you later run with sudo. Prefer the default ${DEFAULT_DIR}."
+		if [ "$dir" = "$DEFAULT_DIR" ]; then
+			warn "binary that you later run with sudo. Prefer a directory only root can write, e.g. --dir /usr/local/sbin."
+		else
+			warn "binary that you later run with sudo. Prefer the default ${DEFAULT_DIR}."
+		fi
 	fi
 	case ":${PATH:-}:" in
 	*":$dir:"*) ;;
