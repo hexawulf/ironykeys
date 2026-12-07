@@ -7,6 +7,15 @@ follows [Semantic Versioning](https://semver.org/).
 The release workflow parses the `## [X.Y.Z] - <date>` section of the tagged
 version as the GitHub release notes.
 
+## [Unreleased]
+
+### Fixed
+- `install.sh`: when `/usr/local/bin` itself is writable by the user (as on
+  GitHub's runners or some Homebrew-on-Linux setups), the warning no longer
+  suggests "the default /usr/local/bin"; it suggests a root-only directory
+  such as `/usr/local/sbin`. The installer is served from `main`, so this
+  needs no new release.
+
 ## [0.4.0] - 2026-12-07
 
 A one-line install. No change to the vault format or to any command.
