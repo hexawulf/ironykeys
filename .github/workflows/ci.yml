@@ -36,6 +36,8 @@ jobs:
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
           version: v2.15.0
+      - name: Shellcheck install.sh (POSIX sh)
+        run: shellcheck -s sh install.sh
 
   test:
     name: Vet, Race Tests & Cross-Compile
@@ -59,6 +61,8 @@ jobs:
         run: |
           go build -o /tmp/ironykeys-e2e ./cmd/ironykeys
           IRONYKEYS_BIN=/tmp/ironykeys-e2e go test -count=1 -run 'TestE2E' -v ./cmd/ironykeys
+      - name: Installer live dry run (resolves the latest release)
+        run: sh install.sh --dry-run
       - name: Cross-compile arm64 and amd64
         run: make dist
       - name: SBOM dry run (same tool and version as the release)

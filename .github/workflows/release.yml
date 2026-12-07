@@ -123,3 +123,32 @@ jobs:
         run: |
           gh release create "${GITHUB_REF_NAME}" release/ironykeys-linux-* release/SHA256SUMS \
             --verify-tag --title "IronyKeys ${GITHUB_REF_NAME}" --notes-file release/release-notes.md
+
+  verify-install:
+    name: Install the published release with install.sh (curl | sh path)
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      attestations: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: install.sh resolves this tag as the latest release
+        run: sh install.sh --dry-run | grep -F "IronyKeys ${GITHUB_REF_NAME} for linux-amd64"
+      - name: Install with SHA-256 and attestation checks into /usr/local/bin
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IRONYKEYS_VERIFY_ATTESTATION: "1"
+        run: sh install.sh --version "${GITHUB_REF_NAME}"
+      - name: The installed binary has the right owner and mode and reports the tag version
+        run: |
+          set -euo pipefail
+          # install.sh uses sudo only when the runner cannot write the dir itself.
+          owner=root
+          if [ -w /usr/local/bin ]; then owner="$(id -un)"; fi
+          stat -c '%U %a' /usr/local/bin/ironykeys
+          [ "$(stat -c '%U %a' /usr/local/bin/ironykeys)" = "${owner} 755" ]
+          [ "$(ironykeys version | head -n 1)" = "ironykeys ${GITHUB_REF_NAME#v}" ]
